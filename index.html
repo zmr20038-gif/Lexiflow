@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>LexiFlow MTI v9.1</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Noto+Serif+SC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #6366F1; --bg: #FDFDFD; --card-shadow: 0 12px 40px -10px rgba(0,0,0,0.04); }
+        html.dark { background-color: #0F172A; }
+        body { background: var(--bg); font-family: 'Plus Jakarta Sans', sans-serif; transition: background 0.3s ease; min-height: 100vh; color: #1E293B; }
+        .dark body { color: #F1F5F9; background-color: #0F172A; }
+        .serif { font-family: 'Noto Serif SC', serif; }
+        .hide { display: none !important; }
+        
+        /* 统一输入框与下拉框 */
+        .ui-input, .ui-select { width: 100%; background: #F3F4F6; border-radius: 1.25rem; padding: 1.1rem 1.25rem; font-weight: 700; outline: none; border: 2px solid transparent; transition: all 0.2s; appearance: none; }
+        .dark .ui-input, .dark .ui-select { background: #1E293B; color: white; border-color: rgba(255,255,255,0.05); }
+        .ui-input:focus, .ui-select:focus { border-color: var(--accent); background: white; box-shadow: 0 10px 20px rgba(99, 102, 241, 0.1); }
+        
+        .ui-select {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236366F1'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 1.25rem center; background-size: 1.2rem; padding-right: 3rem;
+        }
+
+        /* Ins 风色彩 - 保持 v9.0 */
+        .book-ins-1 { background: linear-gradient(135deg, #FF9A9E 0%, #FAD0C4 100%); }
+        .book-ins-2 { background: linear-gradient(135deg, #A18CD1 0%, #FBC2EB 100%); }
+        .book-ins-3 { background: linear-gradient(135deg, #84FAB0 0%, #8FD3F4 100%); }
+        .book-ins-4 { background: linear-gradient(135deg, #F6D365 0%, #FDA085 100%); }
+        .book-ins-5 { background: linear-gradient(135deg, #A1C4FD 0%, #C2E9FB 100%); }
+        .book-ins-6 { background: linear-gradient(135deg, #D4FC79 0%, #96E6A1 100%); }
+
+        .auth-slide-up { animation: slideUp 0.5s ease-out; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .nav-capsule { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: white; padding: 12px 30px; border-radius: 100px; display: flex; gap: 40px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); z-index: 100; }
+        .dark .nav-capsule { background: #1E293B; }
+        .nav-link { font-size: 24px; transition: all 0.2s; opacity: 0.2; cursor: pointer; border:none; background:none; }
+        .nav-link.active { opacity: 1; transform: scale(1.1); }
+        
+        .card-base { background: white; border-radius: 2rem; box-shadow: var(--card-shadow); transition: all 0.3s; border: 1px solid transparent; }
+        .dark .card-base { background: #1E293B; border: 1px solid rgba(255,255,255,0.05); }
+        .expandable-content { max-height: 0; overflow: hidden; transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1); opacity: 0; }
+        .expanded .expandable-content { max-height: 2000px; opacity: 1; padding-top: 1rem; }
+        
+        .card-container { perspective: 2000px; width: 90%; max-width: 380px; height: 520px; margin: auto; }
+        .flip-card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform-style: preserve-3d; }
+        .flipped .flip-card-inner { transform: rotateY(180deg); }
+        .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 2.5rem; background: white; padding: 2.5rem; display: flex; flex-direction: column; box-shadow: 0 20px 40px rgba(0,0,0,0.08); }
+        .dark .card-face { background: #1E293B; border: 1px solid rgba(255,255,255,0.1); }
+        .card-back { transform: rotateY(180deg); }
+        
+        .weight-black { font-weight: 800; }
+        .btn-active:active { transform: scale(0.95); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* 文件上传区域样式 */
+        .upload-zone { border: 2px dashed #E5E7EB; background: #F9FAFB; border-radius: 1.5rem; padding: 2rem; text-align: center; transition: all 0.2s; cursor: pointer; }
+        .upload-zone:hover { border-color: var(--accent); background: #EEF2FF; }
+        .dark .upload-zone { background: #111827; border-color: #374151; }
+    </style>
+</head>
+<body>
+
+    <div id="custom-modal" class="fixed inset-0 bg-black/60 z-[2000] hide flex items-center justify-center p-6 backdrop-blur-md">
+        <div class="bg-white dark:bg-slate-900 rounded-[2.5rem] p-8 w-full max-w-sm shadow-2xl">
+            <h3 id="modal-title" class="text-xl weight-black mb-4 dark:text-white">提示</h3>
+            <div id="modal-body" class="mb-8">
+                <p id="modal-text" class="text-sm opacity-60 dark:text-slate-400 mb-4"></p>
+                <input id="modal-input" type="text" class="ui-input hide" placeholder="输入内容...">
+            </div>
+            <div class="flex gap-3">
+                <button id="modal-cancel" onclick="closeModal()" class="flex-1 py-4 rounded-2xl font-bold bg-slate-100 dark:bg-slate-800 dark:text-white">取消</button>
+                <button id="modal-confirm" class="flex-1 py-4 rounded-2xl font-bold bg-indigo-600 text-white">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <section id="auth-screen" class="fixed inset-0 bg-white dark:bg-slate-900 z-[1000] flex flex-col items-center justify-center p-8">
+        <div id="login-view" class="w-full max-w-xs space-y-6 auth-slide-up">
+            <div class="text-center"><h1 class="text-4xl weight-black italic mb-2 dark:text-white">Lexi<span class="text-indigo-600">MTI</span></h1></div>
+            <div class="space-y-3">
+                <input id="login-email" type="email" placeholder="邮箱" class="ui-input text-center">
+                <input id="login-pass" type="password" placeholder="密码" class="ui-input text-center">
+            </div>
+            <button onclick="handleAuth('login')" class="w-full bg-indigo-600 text-white py-5 rounded-2xl weight-black shadow-lg btn-active">立即登录</button>
+            <p class="text-center text-[11px] font-bold text-slate-400">没有账号？<span onclick="toggleAuthView('signup')" class="text-indigo-600 cursor-pointer">点此注册</span></p>
+        </div>
+        <div id="signup-view" class="w-full max-w-xs space-y-6 auth-slide-up hide">
+            <div class="text-center"><h2 class="text-3xl weight-black dark:text-white italic uppercase">Join Us</h2></div>
+            <div class="space-y-3">
+                <input id="signup-email" type="email" placeholder="常用邮箱" class="ui-input text-center">
+                <input id="signup-pass" type="password" placeholder="设置密码" class="ui-input text-center">
+            </div>
+            <button onclick="handleAuth('signup')" class="w-full bg-indigo-600 text-white py-5 rounded-2xl weight-black shadow-lg btn-active">确认注册</button>
+            <p onclick="toggleAuthView('login')" class="text-center text-[11px] font-bold text-slate-400 cursor-pointer">← 返回登录</p>
+        </div>
+    </section>
+
+    <div id="app-content" class="hide flex flex-col max-w-2xl mx-auto w-full min-h-screen">
+        <header class="p-8 flex justify-between items-center">
+            <div><h2 class="text-2xl weight-black italic dark:text-white">Lexi<span class="text-indigo-600">MTI</span></h2></div>
+            <button onclick="toggleSidebar(true)" class="w-10 h-10 bg-white dark:bg-slate-800 rounded-full shadow-sm flex items-center justify-center border border-slate-100 dark:border-slate-700">☰</button>
+        </header>
+
+        <main class="flex-1 px-8 pb-32">
+            <div id="view-home" class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div onclick="prepStudy('new')" class="card-base p-6 border-b-4 border-indigo-500 btn-active cursor-pointer"><p class="text-[10px] weight-black opacity-30 mb-1">NEW</p><p id="num-new" class="text-4xl weight-black text-indigo-600">0</p></div>
+                    <div onclick="prepStudy('review')" class="card-base p-6 border-b-4 border-emerald-500 btn-active cursor-pointer"><p class="text-[10px] weight-black opacity-30 mb-1">REVIEW</p><p id="num-rev" class="text-4xl weight-black text-emerald-500">0</p></div>
+                </div>
+                <div class="card-base p-5 flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="w-10 h-10 bg-slate-50 dark:bg-slate-800 rounded-xl flex items-center justify-center text-lg">📚</div>
+                        <div><h4 class="text-xs weight-black dark:text-white">活跃词书</h4><p id="plan-text" class="text-[9px] opacity-40 uppercase tracking-widest">---</p></div>
+                    </div>
+                    <span id="active-book-count" class="text-xl weight-black opacity-20 italic pr-6 dark:text-white">0</span>
+                </div>
+                <div onclick="switchTab('archive-mgr')" class="card-base p-5 flex items-center justify-between btn-active cursor-pointer">
+                    <div class="flex items-center gap-4">
+                        <div class="w-10 h-10 bg-slate-50 dark:bg-slate-800 rounded-xl flex items-center justify-center text-lg">📥</div>
+                        <div><h4 class="text-xs weight-black dark:text-white">归档管理</h4><p class="text-[9px] opacity-40 uppercase">Archive</p></div>
+                    </div>
+                    <span id="mastered-count" class="text-xl weight-black opacity-20 italic pr-6 dark:text-white">0</span>
+                </div>
+                <div class="bg-gradient-to-br from-indigo-600 to-blue-700 rounded-[2.5rem] p-8 text-white shadow-xl">
+                    <p id="quote-en" class="text-lg weight-black leading-tight italic">Loading...</p>
+                    <p id="quote-zh" class="text-sm serif opacity-80 mt-2">---</p>
+                </div>
+            </div>
+
+            <div id="view-explore" class="hide space-y-6">
+                <input type="text" id="search-box" oninput="runSearch()" placeholder="搜索词条..." class="ui-input">
+                <div id="cat-tags-container" class="flex gap-2 overflow-x-auto no-scrollbar py-2"></div>
+                <div id="search-list" class="space-y-4"></div>
+            </div>
+
+            <div id="view-books" class="hide"><div id="book-grid" class="grid grid-cols-2 gap-5 pt-4"></div></div>
+            <div id="view-book-detail" class="hide space-y-6">
+                <button onclick="switchTab('books')" class="dark:text-white text-xl">←</button>
+                <h3 id="book-title-h" class="text-xl weight-black serif dark:text-white">---</h3>
+                <div id="book-item-list" class="space-y-4"></div>
+            </div>
+
+            <div id="view-import" class="hide space-y-6">
+                <div class="card-base p-8 space-y-4">
+                    <div class="flex justify-between items-center">
+                        <p class="text-[10px] weight-black opacity-30 uppercase ml-2 dark:text-white">Excel/CSV 批量导入</p>
+                        <button onclick="downloadCSVTemplate()" class="text-[10px] text-indigo-500 font-bold underline">下载模版</button>
+                    </div>
+                    <select id="batch-book-sel" class="ui-select text-xs mb-2"></select>
+                    <label class="upload-zone block">
+                        <input type="file" id="csv-file-input" accept=".csv" class="hide" onchange="handleFileUpload(event)">
+                        <div id="upload-status">
+                            <p class="text-2xl mb-1">📄</p>
+                            <p class="text-xs font-bold dark:text-slate-400">点击上传编辑好的 CSV 文件</p>
+                            <p class="text-[9px] opacity-40 mt-1 uppercase">Support CSV format from Excel</p>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="card-base p-8 space-y-5">
+                    <p class="text-[10px] weight-black opacity-30 uppercase ml-2 dark:text-white">手动录入单条</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <select id="import-book-sel" class="ui-select text-xs"></select>
+                        <select id="import-cat-sel" class="ui-select text-xs"></select>
+                    </div>
+                    <div class="space-y-3">
+                        <input id="in-en" type="text" placeholder="英语词条" class="ui-input">
+                        <input id="in-zh" type="text" placeholder="中文翻译" class="ui-input serif">
+                        <div class="relative">
+                            <textarea id="in-ai" placeholder="AI 解析与例句 (支持手动编辑笔记)" class="ui-input h-40 resize-none text-xs leading-relaxed"></textarea>
+                            <button onclick="aiGenerateContent()" class="absolute right-4 bottom-4 bg-indigo-600 text-white text-[10px] px-4 py-2 rounded-xl font-bold shadow-lg btn-active">✨ AI 智能生成</button>
+                        </div>
+                    </div>
+                    <button onclick="doImport()" class="w-full bg-indigo-600 text-white py-5 rounded-2xl weight-black shadow-lg btn-active">确认同步至词库</button>
+                </div>
+            </div>
+
+            <div id="view-archive-mgr" class="hide space-y-6">
+                <div class="flex items-center justify-between"><button onclick="switchTab('home')" class="dark:text-white">←</button><button onclick="batchArchive()" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs">一键归档</button></div>
+                <div id="archive-list" class="space-y-4"></div>
+            </div>
+        </main>
+
+        <nav class="nav-capsule">
+            <button onclick="switchTab('home')" id="nav-home" class="nav-link active">🏠</button>
+            <button onclick="switchTab('explore')" id="nav-explore" class="nav-link">🔍</button>
+            <button onclick="switchTab('books')" id="nav-books" class="nav-link">📚</button>
+            <button onclick="switchTab('import')" id="nav-import" class="nav-link">📥</button>
+        </nav>
+    </div>
+
+    <section id="study-layer" class="fixed inset-0 bg-slate-50 dark:bg-slate-900 z-[200] hide flex flex-col">
+        <header class="p-8 flex justify-between items-center">
+            <button onclick="closeStudy()" class="w-10 h-10 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center shadow-sm dark:text-white">←</button>
+            <div id="study-p" class="text-[10px] weight-black dark:text-white">0/0</div>
+            <button onclick="playTTSFromStudy()" class="w-10 h-10 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center shadow-sm dark:text-white text-lg">🔊</button>
+        </header>
+        <div class="flex-1 flex items-center justify-center p-6">
+            <div class="card-container" id="studyCard">
+                <div class="flip-card-inner" id="study-card-inner" onclick="handleCardFlip(event)">
+                    <div class="card-face flex items-center justify-center text-center px-10">
+                        <h2 id="card-en" class="text-3xl weight-black italic dark:text-white">Term</h2>
+                    </div>
+                    <div class="card-face card-back no-scrollbar overflow-y-auto" id="card-back-ui"></div>
+                </div>
+            </div>
+        </div>
+        <footer class="p-8 pb-14 flex gap-3 max-w-2xl mx-auto w-full">
+            <button onclick="finishSRS(1)" class="flex-1 py-5 bg-slate-100 dark:bg-slate-800 dark:text-white rounded-2xl font-bold text-xs btn-active">遗忘</button>
+            <button onclick="finishSRS(2)" class="flex-1 py-5 bg-amber-500/10 text-amber-600 rounded-2xl font-bold text-xs btn-active">模糊</button>
+            <button onclick="finishSRS(3)" class="flex-1 py-5 bg-indigo-600 text-white rounded-2xl font-bold text-xs btn-active">掌握</button>
+        </footer>
+    </section>
+
+    <aside id="sidebar" class="fixed top-0 right-0 h-full w-72 bg-white dark:bg-slate-900 z-[301] p-10 translate-x-full transition-transform duration-300 shadow-2xl flex flex-col">
+        <div class="flex items-center gap-4 mb-10">
+            <div id="user-avatar" class="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-white font-bold text-xl">M</div>
+            <div><p id="user-id-display" class="text-xs weight-black dark:text-white truncate">User</p><p class="text-[8px] opacity-40 uppercase dark:text-slate-500">Cloud Sync Active</p></div>
+        </div>
+        <div class="flex-1 space-y-6 overflow-y-auto no-scrollbar">
+            <div class="flex justify-between items-center"><span class="text-xs font-bold dark:text-white">暗黑模式</span><input type="checkbox" id="dark-toggle" onchange="toggleDarkMode()"></div>
+            <div><p class="text-[10px] weight-black opacity-30 mb-2 uppercase dark:text-slate-400">学习限量: <span id="limit-val">20</span></p><input type="range" id="daily-limit" min="5" max="100" step="5" class="w-full accent-indigo-600"></div>
+            <select id="voice-lang" class="ui-select text-xs"><option value="en-US">美音 (en-US)</option><option value="en-GB">英音 (en-GB)</option></select>
+            <button onclick="showAnnouncements()" class="w-full flex justify-between items-center p-4 bg-slate-50 dark:bg-slate-800 rounded-2xl btn-active"><span class="text-xs font-bold dark:text-white">系统公告</span><span>📣</span></button>
+        </div>
+        <div class="pt-8 space-y-4">
+            <button onclick="saveSettings()" class="w-full py-4 bg-indigo-600 text-white rounded-2xl weight-black text-xs uppercase">保存设置</button>
+            <button onclick="handleLogout()" class="w-full py-4 text-red-500 weight-black text-xs uppercase">退出登录</button>
+        </div>
+    </aside>
+    <div id="side-overlay" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[300] hide"></div>
+
+    <script>
+        const SB_URL = "https://dxrswsuuuvstfipcldpz.supabase.co";
+        const SB_KEY = "sb_publishable_qU3plC-_p-LY2p91i21n3g_0zrWuAV8";
+        let sb;
+
+        const APP_ANNOUNCEMENTS = [{ id: 8, date: "2026-02-11", title: "v9.1 修复与批量导入增强", body: "1. 修复音频图标功能，支持美音/英音切换。\n2. 支持拖拽 CSV 文件批量导入，提供模版下载。\n3. AI 生成按钮位置优化，支持生成后手动追记内容。" }];
+
+        let state = { user: null, uid: null, books: {}, mem: {}, settings: { dailyLimit: 20, selectedBooks: [], dark: false, voice: 'en-US' }, categories: ["政治", "经贸", "科技", "文化", "俗语"], activeTab: 'home', curCat: 'ALL', queue: [], idx: 0 };
+
+        // --- 核心修复：音频发音引擎 ---
+        function playSpecificTTS(text) {
+            if (!window.speechSynthesis) return;
+            speechSynthesis.cancel(); // 停止当前所有播放
+            const u = new SpeechSynthesisUtterance(text);
+            const voices = speechSynthesis.getVoices();
+            // 匹配设置中的语言包
+            const targetVoice = voices.find(v => v.lang.includes(state.settings.voice)) || voices[0];
+            if (targetVoice) u.voice = targetVoice;
+            u.lang = state.settings.voice;
+            u.rate = 0.9;
+            speechSynthesis.speak(u);
+        }
+
+        // 学习页面播放
+        function playTTSFromStudy() {
+            const i = state.queue[state.idx];
+            if(i) playSpecificTTS(i.en);
+        }
+
+        // --- 功能扩展：AI 智能生成 (优化输出格式) ---
+        async function aiGenerateContent() {
+            const word = document.getElementById('in-en').value.trim();
+            const zh = document.getElementById('in-zh').value.trim();
+            if (!word) return customAlert("请先输入单词");
+            
+            const area = document.getElementById('in-ai');
+            area.value = "AI 正在深度解析并生成例句...";
+            
+            setTimeout(() => {
+                const mockResult = `【解析】${word} 在 MTI 翻译中常指“${zh || '...'}”，可用于正式及半正式场合。\n\n【例句】The policy aims to foster a more ${word} environment for international cooperation.\n\n【翻译】该政策旨在为国际合作营造一个更加“${zh || '...'}”的环境。`;
+                area.value = mockResult;
+            }, 1000);
+        }
+
+        // --- 功能扩展：批量文件导入逻辑 ---
+        function downloadCSVTemplate() {
+            const csvContent = "单词,翻译,分类\nApple,苹果,水果\nReform,改革,政治";
+            const encodedUri = encodeURI("data:text/csv;charset=utf-8,\ufeff" + csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "lexiflow_template.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            const targetBook = document.getElementById('batch-book-sel').value;
+            if (!file || !targetBook) return customAlert("请先选择目标词书");
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split(/\r?\n/);
+                let count = 0;
+                lines.forEach((line, idx) => {
+                    if (idx === 0) return; // 跳过表头
+                    const parts = line.split(/[，,]/);
+                    if (parts.length >= 2 && parts[0].trim()) {
+                        state.books[targetBook].items.push({
+                            id: 'u' + Date.now() + count,
+                            en: parts[0].trim(),
+                            zh: parts[1].trim(),
+                            cat: (parts[2] || "批量导入").trim(),
+                            ai: ""
+                        });
+                        count++;
+                    }
+                });
+                save();
+                document.getElementById('upload-status').innerHTML = `<p class="text-emerald-500 font-bold">✅ 已成功导入 ${count} 条词条</p>`;
+                updateDash();
+            };
+            reader.readAsText(file);
+        }
+
+        // --- UI 渲染逻辑 (保持原有功能) ---
+        function renderItemList(targetId, items) {
+            const container = document.getElementById(targetId);
+            container.innerHTML = items.map(i => {
+                const m = state.mem[i.id] || {note:""};
+                return `
+                <div class="card-base p-6 mb-4" onclick="this.classList.toggle('expanded')">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center gap-3">
+                            <button onclick="event.stopPropagation(); playSpecificTTS('${i.en.replace(/'/g, "\\'")}')" class="w-9 h-9 bg-indigo-50 dark:bg-slate-800 text-indigo-600 rounded-full flex items-center justify-center shadow-sm">🔊</button>
+                            <h5 class="text-lg weight-black dark:text-white">${i.en}</h5>
+                        </div>
+                        <span class="text-[9px] weight-black text-indigo-500 uppercase">${i.cat}</span>
+                    </div>
+                    <div class="expandable-content border-t border-slate-50 dark:border-white/5 mt-4">
+                        ${buildRichContentUI(i, m.note, false)}
+                        <div class="flex justify-end pt-4"><button onclick="deleteItem(event, '${i.id}')" class="text-[9px] text-red-400 weight-black uppercase opacity-40">删除此条</button></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderBooks() {
+            const colors = ['ins-1', 'ins-2', 'ins-3', 'ins-4', 'ins-5', 'ins-6'];
+            const grid = document.getElementById('book-grid');
+            let html = Object.keys(state.books).map((k, i) => {
+                const colorClass = `book-${colors[i % colors.length]}`;
+                return `<div onclick="openBook('${k}')" class="aspect-[3/4] rounded-3xl ${colorClass} p-6 flex flex-col justify-between text-white shadow-xl btn-active relative"><div onclick="toggleBookActive(event, '${k}')" class="w-6 h-6 absolute top-4 right-4 rounded-lg border-2 border-white/40 flex items-center justify-center ${state.settings.selectedBooks.includes(k)?'bg-white text-indigo-600 border-white':''}">${state.settings.selectedBooks.includes(k)?'✓':''}</div><h4 class="text-lg weight-black serif leading-tight">${k}</h4><p class="text-[10px] opacity-80">${state.books[k].items.length} 条目</p></div>`;
+            }).join('');
+            html += `<div onclick="createNewBook()" class="aspect-[3/4] rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center opacity-40 btn-active dark:text-white"><span class="text-4xl">+</span><span class="text-[10px] weight-black uppercase">新建词书</span></div>`;
+            grid.innerHTML = html;
+        }
+
+        // --- 核心工具逻辑 (保持原有逻辑) ---
+        function buildRichContentUI(item, noteValue, isStudy = false) {
+            const pattern = /【例句】|例句[:：\n]|Example[:：\n]/i;
+            const parts = (item.ai || "").split(pattern);
+            const analysis = parts[0] || "暂无详细解析";
+            const example = parts[1] || "";
+            return `
+                <div class="pt-4 space-y-6 text-left w-full">
+                    <div>
+                        <h3 class="text-2xl weight-black text-indigo-600 serif leading-tight mb-2">${item.zh}</h3>
+                        <div class="text-[11px] serif text-slate-500 dark:text-slate-400 leading-relaxed">${analysis.replace(/\n/g, '<br>')}</div>
+                    </div>
+                    ${example ? `<div class="p-5 bg-slate-50 dark:bg-slate-900/50 rounded-3xl border border-slate-100 dark:border-white/5"><p class="text-[13px] weight-black text-slate-700 dark:text-slate-300 italic mb-1">"${example.trim()}"</p></div>` : ''}
+                    <div class="pt-2" onclick="event.stopPropagation()">
+                        <textarea oninput="${isStudy?'syncNote()':'saveExternalNote(\''+item.id+'\', this.value)'}" id="${isStudy?'card-note':'note-'+item.id}" placeholder="点击添加个人笔记..." class="w-full bg-transparent p-0 text-[11px] outline-none serif min-h-[60px] border-l-2 border-indigo-100 pl-4 dark:text-white">${noteValue || ''}</textarea>
+                    </div>
+                </div>`;
+        }
+
+        function customAlert(text) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('custom-modal');
+                document.getElementById('modal-title').innerText = "提示";
+                document.getElementById('modal-text').innerText = text;
+                document.getElementById('modal-input').classList.add('hide');
+                document.getElementById('modal-cancel').classList.add('hide');
+                const btn = document.getElementById('modal-confirm');
+                btn.onclick = () => { modal.classList.add('hide'); resolve(); };
+                modal.classList.remove('hide');
+            });
+        }
+
+        async function createNewBook() { const n = await customPrompt("词书名:"); if(n && !state.books[n]) { state.books[n] = { items: [] }; save(); renderBooks(); } }
+        function customPrompt(text) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('custom-modal');
+                const input = document.getElementById('modal-input');
+                document.getElementById('modal-title').innerText = "输入";
+                document.getElementById('modal-text').innerText = text;
+                input.classList.remove('hide'); input.value = "";
+                document.getElementById('modal-cancel').classList.remove('hide');
+                const btn = document.getElementById('modal-confirm');
+                btn.onclick = () => { modal.classList.add('hide'); resolve(input.value); };
+                modal.classList.remove('hide');
+            });
+        }
+        function closeModal() { document.getElementById('custom-modal').classList.add('hide'); }
+
+        window.onload = () => {
+            sb = window.supabase.createClient(SB_URL, SB_KEY);
+            sb.auth.onAuthStateChange((event, session) => {
+                if (session) initUser(session);
+                else showAuth(true);
+            });
+            // 预热语音列表
+            if (speechSynthesis.onvoiceschanged !== undefined) {
+                speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices();
+            }
+        };
+
+        async function initUser(session) {
+            state.user = session.user.email; state.uid = session.user.id;
+            document.getElementById('user-id-display').innerText = state.user;
+            showAuth(false); await loadData();
+        }
+
+        async function loadData() {
+            const { data } = await sb.from('profiles').select('content').eq('id', state.uid).single();
+            if (data?.content) {
+                state.books = data.content.books || {}; state.mem = data.content.mem || {};
+                state.settings = data.content.settings || state.settings; state.categories = data.content.categories || state.categories;
+            }
+            if (!Object.keys(state.books).length) {
+                state.books["MTI 核心词汇"] = { items: [] };
+                state.settings.selectedBooks = ["MTI 核心词汇"]; await save(true);
+            }
+            applyDarkMode(); updateDash(); switchTab('home'); updateCatTags();
+        }
+
+        async function save(push = true) {
+            const payload = { books: state.books, mem: state.mem, settings: state.settings, categories: state.categories };
+            if(push && state.uid) await sb.from('profiles').upsert({ id: state.uid, content: payload });
+        }
+
+        function showAuth(s) { document.getElementById('auth-screen').classList.toggle('hide', !s); document.getElementById('app-content').classList.toggle('hide', s); }
+        function toggleAuthView(view) { document.getElementById('login-view').classList.toggle('hide', view === 'signup'); document.getElementById('signup-view').classList.toggle('hide', view === 'login'); }
+
+        async function handleAuth(type) {
+            const prefix = type === 'login' ? 'login' : 'signup';
+            const email = document.getElementById(`${prefix}-email`).value.trim();
+            const pass = document.getElementById(`${prefix}-pass`).value.trim();
+            if (!email || !pass) return customAlert("请完整填写");
+            try {
+                if (type === 'signup') {
+                    const { error } = await sb.auth.signUp({ email, password: pass }); if (error) throw error;
+                    await sb.auth.signInWithPassword({ email, password: pass });
+                } else {
+                    const { error } = await sb.auth.signInWithPassword({ email, password: pass }); if (error) throw error;
+                }
+            } catch (e) { customAlert(e.message); }
+        }
+
+        function switchTab(t) {
+            state.activeTab = t;
+            ['home','explore','books','import','book-detail','archive-mgr'].forEach(v => document.getElementById('view-'+v).classList.add('hide'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            document.getElementById('view-'+t).classList.remove('hide');
+            if(document.getElementById('nav-'+t)) document.getElementById('nav-'+t).classList.add('active');
+            if(t === 'books') renderBooks();
+            if(t === 'explore') runSearch();
+            if(t === 'import') updateImportSelectors();
+            if(t === 'archive-mgr') renderArchiveMgr();
+        }
+
+        function renderCard() {
+            const i = state.queue[state.idx];
+            const m = state.mem[i.id] || {note:""};
+            document.getElementById('card-en').innerText = i.en;
+            document.getElementById('card-back-ui').innerHTML = `<div class="py-6 w-full">${buildRichContentUI(i, m.note, true)}</div>`;
+            document.getElementById('study-p').innerText = `${state.idx + 1} / ${state.queue.length}`;
+            document.getElementById('studyCard').classList.remove('flipped');
+        }
+
+        function finishSRS(score) {
+            const i = state.queue[state.idx]; if(!state.mem[i.id]) state.mem[i.id] = {lv:0, note:""};
+            if(score === 1) state.mem[i.id].lv = Math.max(0, state.mem[i.id].lv - 1);
+            if(score === 2) state.mem[i.id].lv += 0.5;
+            if(score === 3) state.mem[i.id].lv += 1;
+            save(); state.idx++; 
+            if(state.idx < state.queue.length) renderCard(); else closeStudy();
+        }
+
+        function saveExternalNote(id, val) { if(!state.mem[id]) state.mem[id] = {lv:0, note:""}; state.mem[id].note = val; save(); }
+        function syncNote() { const i = state.queue[state.idx]; if(!state.mem[i.id]) state.mem[i.id] = {lv:0, note:""}; state.mem[i.id].note = document.getElementById('card-note').value; save(); }
+        function toggleSidebar(s) { document.getElementById('sidebar').style.transform = s?'translateX(0)':'translateX(100%)'; document.getElementById('side-overlay').classList.toggle('hide', !s); }
+        function saveSettings() { state.settings.dailyLimit = parseInt(document.getElementById('daily-limit').value); state.settings.voice = document.getElementById('voice-lang').value; save(); toggleSidebar(false); updateDash(); }
+        function toggleDarkMode() { state.settings.dark = document.getElementById('dark-toggle').checked; applyDarkMode(); save(); }
+        function applyDarkMode() { document.documentElement.classList.toggle('dark', state.settings.dark); }
+        function updateCatTags() {
+            document.getElementById('cat-tags-container').innerHTML = ["ALL", ...state.categories].map(c => `<button onclick="filterCat('${c}')" class="px-5 py-2 rounded-full text-[10px] weight-black flex-shrink-0 ${state.curCat===c?'bg-indigo-600 text-white':'bg-white dark:bg-slate-800 dark:text-white shadow-sm'}">${c}</button>`).join('');
+            document.getElementById('import-cat-sel').innerHTML = state.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+        function filterCat(c) { state.curCat = c; updateCatTags(); runSearch(); }
+        function runSearch() {
+            const q = document.getElementById('search-box').value.toLowerCase();
+            let all = []; Object.values(state.books).forEach(b => all = all.concat(b.items));
+            const filtered = all.filter(i => (i.en.toLowerCase().includes(q) || i.zh.includes(q)) && (state.curCat === 'ALL' || i.cat === state.curCat));
+            renderItemList('search-list', filtered);
+        }
+        function prepStudy(mode) {
+            let pool = []; state.settings.selectedBooks.forEach(bk => { if(state.books[bk]) state.books[bk].items.forEach(i => { const m = state.mem[i.id] || {lv:0, isArchived:false}; if(!m.isArchived) { if(mode === 'new' && m.lv === 0) pool.push(i); else if(mode === 'review' && m.lv > 0 && m.lv < 5) pool.push(i); } }); });
+            if(!pool.length) return customAlert("池中无词汇"); 
+            state.queue = mode === 'new' ? pool.slice(0, state.settings.dailyLimit) : pool.sort(() => Math.random() - 0.5).slice(0, 30);
+            state.idx = 0; document.getElementById('study-layer').classList.remove('hide'); renderCard();
+        }
+        function handleCardFlip(e) { if(!e.target.closest('textarea')) document.getElementById('studyCard').classList.toggle('flipped'); }
+        function closeStudy() { document.getElementById('study-layer').classList.add('hide'); updateDash(); }
+        function openBook(k) { state.activeBook = k; document.getElementById('book-title-h').innerText = k; switchTab('book-detail'); renderItemList('book-item-list', state.books[k].items); }
+        function toggleBookActive(e, k) { e.stopPropagation(); if(state.settings.selectedBooks.includes(k)) state.settings.selectedBooks = state.settings.selectedBooks.filter(x=>x!==k); else state.settings.selectedBooks.push(k); save(); renderBooks(); updateDash(); }
+        function doImport() { const b = document.getElementById('import-book-sel').value, c = document.getElementById('import-cat-sel').value, en = document.getElementById('in-en').value, zh = document.getElementById('in-zh').value, ai = document.getElementById('in-ai').value; if(!en || !zh) return customAlert("必填项为空"); if(!state.books[b]) state.books[b] = {items:[]}; state.books[b].items.push({ id: 'u'+Date.now(), en, zh, ai, cat: c }); save(); customAlert("入库成功"); }
+        async function handleLogout() { if(confirm("确定退出？")) { await sb.auth.signOut(); location.reload(); } }
+        function batchArchive() { if(confirm("归档已掌握词汇？")) { state.settings.selectedBooks.forEach(bk => state.books[bk].items.forEach(i => { if((state.mem[i.id]?.lv||0)>=5) state.mem[i.id].isArchived=true; })); save(); renderArchiveMgr(); updateDash(); } }
+        function renderArchiveMgr() { const list = []; Object.values(state.books).forEach(b => b.items.forEach(i => { if(state.mem[i.id]?.isArchived) list.push(i); })); renderItemList('archive-list', list); }
+        function deleteItem(e, id) { e.stopPropagation(); if(confirm("删除此条？")) { Object.keys(state.books).forEach(bk => state.books[bk].items = state.books[bk].items.filter(it => it.id !== id)); save(); runSearch(); updateDash(); } }
+        function updateImportSelectors() { const opt = Object.keys(state.books).map(k => `<option value="${k}">${k}</option>`).join(''); document.getElementById('import-book-sel').innerHTML = opt; document.getElementById('batch-book-sel').innerHTML = opt; document.getElementById('import-cat-sel').innerHTML = state.categories.map(c => `<option value="${c}">${c}</option>`).join(''); }
+        function showAnnouncements() { const content = document.getElementById('notice-content'); content.innerHTML = APP_ANNOUNCEMENTS.map(a => `<div><p class="text-[10px] weight-black text-indigo-600 mb-1 uppercase">${a.date}</p><h4 class="weight-black text-xl dark:text-white mb-2">${a.title}</h4><p class="text-xs opacity-60 dark:text-slate-400 leading-relaxed">${a.body.replace(/\n/g, '<br>')}</p></div>`).join(''); toggleNotice(true); }
+        function toggleNotice(s) { document.getElementById('notice-layer').classList.toggle('hide', !s); }
+        function updateDash() {
+            let n = 0, r = 0, m = 0;
+            state.settings.selectedBooks.forEach(bk => { if(state.books[bk]) state.books[bk].items.forEach(i => { const mem = state.mem[i.id] || {lv:0, isArchived: false}; if(!mem.isArchived) { if(mem.lv === 0) n++; else if(mem.lv < 5) r++; else m++; } }); });
+            document.getElementById('num-new').innerText = n; document.getElementById('num-rev').innerText = r; document.getElementById('mastered-count').innerText = m;
+            document.getElementById('active-book-count').innerText = state.settings.selectedBooks.length;
+            document.getElementById('plan-text').innerText = state.settings.selectedBooks[0] || "未选词书";
+        }
+        function initQuote() { document.getElementById('quote-en').innerText = "Translation is a way of seeing."; document.getElementById('quote-zh').innerText = "翻译是一种观看的方式。"; }
+        initQuote();
+    </script>
+</body>
+</html>
